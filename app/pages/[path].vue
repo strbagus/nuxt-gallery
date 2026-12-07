@@ -171,6 +171,44 @@ const toggleZoom = () => {
   isZoomed.value = !isZoomed.value
 }
 
+const selectedIndex = computed(() => (selectedImage.value ? items.value.indexOf(selectedImage.value) : -1))
+const hasPrev = computed(() => selectedIndex.value > 0)
+const hasNext = computed(() => selectedIndex.value >= 0 && (selectedIndex.value < items.value.length - 1 || hasMore.value))
+
+const prevImage = () => {
+  if (!hasPrev.value) return
+  selectedImage.value = items.value[selectedIndex.value - 1]
+}
+
+const nextImage = async () => {
+  if (selectedIndex.value < 0) return
+  if (selectedIndex.value < items.value.length - 1) {
+    selectedImage.value = items.value[selectedIndex.value + 1]
+    return
+  }
+  if (hasMore.value && !isLoad.value) {
+    const prevLength = items.value.length
+    await getData(route.params.path)
+    if (items.value.length > prevLength) {
+      selectedImage.value = items.value[prevLength]
+    }
+  }
+}
+
+const onKeyDown = (e: KeyboardEvent) => {
+  if (!selectedImage.value) return
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault()
+    prevImage()
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault()
+    nextImage()
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    selectedImage.value = null
+  }
+}
+
 // Reset state when image changes or closes
 watch(selectedImage, () => {
   isZoomed.value = false
@@ -312,9 +350,11 @@ onMounted(() => {
   if (sentinel.value) {
     observer.observe(sentinel.value)
   }
+  window.addEventListener('keydown', onKeyDown)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('keydown', onKeyDown)
   if (observer) {
     observer.disconnect()
     observer = null
@@ -380,9 +420,14 @@ onUnmounted(() => {
           <span class="text-slate-500 uppercase">Total</span>
           <span class="text-slate-200">{{ event.total_photos ?? items.length }} Photos</span>
         </div>
-        <div class="flex justify-between pt-0.5">
+        <div class="flex justify-between pt-0.5"
+          :class="{ 'border-b border-slate-800/50 pb-1.5': event.camera }">
           <span class="text-slate-500 uppercase">Slug Hash</span>
           <span class="text-cyan-400/90">{{ event.slug || route.params.path }}</span>
+        </div>
+        <div v-if="event.camera" class="flex justify-between pt-0.5">
+          <span class="text-slate-500 uppercase">Camera</span>
+          <span class="text-slate-200">{{ event.camera }}</span>
         </div>
       </div>
 
@@ -511,7 +556,12 @@ onUnmounted(() => {
 
         <!-- Header / Controls -->
         <div class="flex justify-between items-center p-4 text-white">
-          <p class="text-sm font-medium truncate max-w-[50%]">{{ selectedImage }}</p>
+          <div class="flex items-center gap-3 min-w-0 max-w-[60%]">
+            <span v-if="selectedIndex >= 0" class="text-xs font-mono text-white/70 shrink-0">
+              {{ selectedIndex + 1 }} / {{ event.total_photos || items.length }}
+            </span>
+            <p class="text-sm font-medium truncate">{{ selectedImage }}</p>
+          </div>
           <div class="flex items-center gap-4">
             <button @click="toggleZoom" class="p-2 hover:bg-white/10 rounded-full transition"
               :title="isZoomed ? 'Zoom Out' : 'Zoom In'">
@@ -524,7 +574,16 @@ onUnmounted(() => {
         </div>
 
         <!-- Image Container -->
-        <div class="flex-1 overflow-auto flex items-center justify-center p-4" @click.self="selectedImage = null">
+        <div class="relative flex-1 overflow-auto flex items-center justify-center p-4" @click.self="selectedImage = null">
+          <button
+            v-if="hasPrev"
+            type="button"
+            aria-label="Previous image"
+            @click.stop="prevImage"
+            class="fixed left-3 sm:left-5 top-1/2 -translate-y-1/2 z-10 p-2.5 sm:p-3 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm transition cursor-pointer"
+          >
+            <Icon name="lucide:chevron-left" class="w-6 h-6" />
+          </button>
 
           <img :src="`${s3Url}/previews/${route.params.path}/lg_${selectedImage}`"
             @click="toggleZoom" @load="isImgLoaded = true"
@@ -533,7 +592,18 @@ onUnmounted(() => {
               opacity: isImgLoaded ? 1 : 0
             }" :class="[
               isZoomed ? 'max-w-none max-h-none cursor-zoom-out' : 'max-w-full max-h-[80vh] object-contain cursor-zoom-in'
-            ]" :alt="'Large image of ' + selectedImage">
+            ]" :alt="`${event.name || route.params.path} - ${selectedImage}`">
+
+          <button
+            v-if="hasNext"
+            type="button"
+            aria-label="Next image"
+            :disabled="isLoad"
+            @click.stop="nextImage"
+            class="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-10 p-2.5 sm:p-3 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm transition cursor-pointer disabled:opacity-40"
+          >
+            <Icon name="lucide:chevron-right" class="w-6 h-6" />
+          </button>
         </div>
 
         <!-- Footer / Actions -->

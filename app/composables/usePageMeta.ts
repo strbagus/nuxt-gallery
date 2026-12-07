@@ -5,7 +5,7 @@ export interface BreadcrumbItem {
 
 export const usePageMeta = () => {
   const title = useState('page-title', () => '')
-  const layoutTitle = useState('layout-title', () => 'Baseline Project')
+  const layoutTitle = useState('layout-title', () => 'Gallery Admin')
   const breadcrumbs = useState<BreadcrumbItem[] | null>('breadcrumbs', () => null)
 
   const setPageMeta = (newTitle: string, newBreadcrumbs: BreadcrumbItem[] | null = null, newLayoutTitle: string | null = null) => {

@@ -233,6 +233,10 @@ const handleSort = (c: string) => {
     params.orderDir = 'desc'
   }
 }
+
+defineExpose({
+  reload: loadData
+})
 </script>
 
 

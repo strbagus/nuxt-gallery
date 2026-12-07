@@ -28,22 +28,6 @@ const menus = ref([
       }
     ]
   },
-  /* {
-    icon: 'lucide:layout-template',
-    title: "Templates",
-    sub: [
-      {
-        icon: 'lucide:table-2',
-        title: "Table View",
-        path: "/admin/template",
-      },
-      {
-        icon: 'lucide:square-pen', // Form often uses square-pen or similar in lucide
-        title: "Form",
-        path: "/admin/template/form",
-      }
-    ]
-  }, */
   {
     icon: 'lucide:sliders-horizontal',
     title: "Setting",
@@ -106,6 +90,10 @@ const logout = async () => {
           <Icon name="lucide:panel-left-open" size="16" />
         </label>
         <div class="px-4 grow font-bold text-lg">{{ layoutTitle }}</div>
+        <NuxtLink to="/" class="btn btn-ghost btn-sm gap-1.5 mr-2">
+          <Icon name="lucide:external-link" size="16" />
+          <span class="hidden sm:inline">View Public Site</span>
+        </NuxtLink>
         <div class="dropdown dropdown-end">
           <div tabindex="0" role="button" class="avatar">
             <div class="w-10 cursor-pointer rounded-full bg-gray-400">
@@ -127,7 +115,7 @@ const logout = async () => {
       </nav>
       <div class="px-5 py-8 grow">
         <div :key="reloadKey" class="flex flex-col md:flex-row md:justify-between items-start md:items-center">
-          <h1 class="text-2xl font-bold text-base-content">{{ title || 'Baseline' }}</h1>
+          <h1 class="text-2xl font-bold text-base-content">{{ title || 'Gallery Admin' }}</h1>
           <Breadcrumb />
         </div>
         <slot />
@@ -145,7 +133,7 @@ const logout = async () => {
         <div class="mx-auto py-4">
           <NuxtLink to="/admin" class="flex justify-center items-center">
             <img src="/favicon.ico">
-            <span class="font-semibold text-xl px-3">Baseline</span>
+            <span class="font-semibold text-xl px-3">Lens of Moments</span>
           </NuxtLink>
         </div>
         <div class="w-full h-1 bg-linear-to-r from-base-200 via-base-300 to-base-200" />
