@@ -3,13 +3,59 @@ definePageMeta({
   layout: 'default'
 })
 const s3Url = (import.meta.env.VITE_S3_URL || 'https://s3.strbagus.my.id/gallery').replace(/\/$/, '')
-const isLoad = ref(true)
+const requestUrl = useRequestURL()
+const canonicalUrl = `${requestUrl.origin}/`
+const ogImageUrl = `${requestUrl.origin}/og-image.webp`
 
-const items: any = ref([])
-const metadata: any = ref({})
+useSeoMeta({
+  ogTitle: 'Lens of Moments — Digital Photo Archive',
+  description: 'A structured digital archive documenting visual fragments, workspaces, and cultural heritage. Every collection serves as a snapshot of time, preserved in high fidelity.',
+  ogDescription: 'A structured digital archive documenting visual fragments, workspaces, and cultural heritage. Every collection serves as a snapshot of time, preserved in high fidelity.',
+  ogUrl: canonicalUrl,
+  ogImage: ogImageUrl,
+  twitterImage: ogImageUrl
+})
+
+useHead({
+  link: [{ rel: 'canonical', href: canonicalUrl }]
+})
+
+const route = useRoute()
+const router = useRouter()
+
 const filters = ['public', 'all']
 const activeFilter = ref('public')
+const activeTag = ref((route.query.tag as string)?.trim() || '')
 const page = ref(1)
+
+const { data: eventsRes, pending: isLoad } = await useAsyncData(
+  () => `events-${activeFilter.value}-${activeTag.value}-${page.value}`,
+  async () => {
+    try {
+      const req = await PhotoService.get('events', {
+        params: {
+          page: page.value,
+          limit: 9,
+          order_by: 'created_at',
+          order_dir: 'desc',
+          is_private: activeFilter.value === 'all' ? undefined : activeFilter.value === 'private' ? 1 : 0,
+          tag: activeTag.value || undefined
+        }
+      })
+      return {
+        data: req.data?.data || [],
+        metadata: req.data?.metadata || {}
+      }
+    } catch (e) {
+      console.log('err: ', e)
+      return { data: [], metadata: {} }
+    }
+  },
+  { watch: [page, activeFilter, activeTag] }
+)
+
+const items = computed<any[]>(() => eventsRes.value?.data || [])
+const metadata = computed<any>(() => eventsRes.value?.metadata || {})
 
 const totalPages = computed(() => {
   const total = metadata.value?.total || 0
@@ -29,50 +75,41 @@ const pageNumbers = computed(() => {
   return numbers
 })
 
-const getData = async () => {
-  isLoad.value = true
-  try {
-    setTimeout(() => { }, 500)
-    const req = await PhotoService.get("events", {
-      params: {
-        page: page.value,
-        limit: 9,
-        order_by: 'created_at',
-        order_dir: 'desc',
-        is_private: activeFilter.value === 'all' ? undefined : (activeFilter.value === 'private' ? 1 : 0)
-      }
-    })
-    items.value = req.data.data
-    metadata.value = req.data.metadata
-  } catch (e) {
-    console.log("err: ", e)
-  } finally {
-    isLoad.value = false
+const selectTag = (tag: string) => {
+  const next = activeTag.value === tag ? '' : tag
+  activeTag.value = next
+  const query = { ...route.query }
+  if (next) {
+    query.tag = next
+  } else {
+    delete query.tag
   }
+  router.replace({ query })
 }
 
-watch(page, () => {
-  getData()
-})
+const clearTag = () => {
+  selectTag('')
+}
 
-watch(activeFilter, () => {
-  if (page.value === 1) {
-    getData()
-  } else {
+watch([activeFilter, activeTag], () => {
+  if (page.value !== 1) {
     page.value = 1
   }
 })
 
-onMounted(() => {
-  getData()
-})
+watch(
+  () => route.query.tag,
+  (newTag) => {
+    activeTag.value = (newTag as string)?.trim() || ''
+  }
+)
 
 </script>
 
 
 <template>
   <div class="max-w-7xl mx-auto px-6 pt-6 sm:pt-32 pb-10">
-    <main class="grid grid-cols-1 md:grid-cols-3 gap-8 items-start mb-10">
+    <header class="grid grid-cols-1 md:grid-cols-3 gap-8 items-start mb-10">
       <div class="md:col-span-2 space-y-3">
         <h1 class="text-4xl font-extrabold text-slate-100 tracking-tight sm:text-5xl">
           Lens of <span class="text-transparent bg-clip-text bg-linear-to-r from-cyan-400 to-sky-400">Moments</span>
@@ -83,19 +120,24 @@ onMounted(() => {
         </p>
       </div>
 
-    </main>
+    </header>
 
     <div class="flex flex-wrap items-center justify-between gap-4 pt-6 border-t border-slate-850">
-      <div class="flex gap-2 text-xs font-medium">
-        <button v-for="f in filters" @click="activeFilter = f" :class="[
+      <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
+        <button v-for="f in filters" :key="f" @click="activeFilter = f" :class="[
           'px-3 py-1.5 rounded-md transition capitalize',
           activeFilter === f
             ? 'bg-slate-800 text-cyan-400 border border-slate-700/50'
             : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent cursor-pointer'
         ]">{{ f }}</button>
+        <button v-if="activeTag" type="button" @click="clearTag"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-cyan-950/60 text-cyan-300 border border-cyan-800/50 hover:bg-cyan-900/50 transition cursor-pointer">
+          <span>#{{ activeTag }}</span>
+          <Icon name="lucide:x" class="w-3.5 h-3.5" />
+        </button>
       </div>
       <span class="text-xs font-mono text-slate-500">
-        Showing {{ items.length }} of {{ metadata.total }} Catalogs
+        Showing {{ items.length }} of {{ metadata.total ?? items.length }} Catalogs
       </span>
     </div>
 
@@ -130,6 +172,17 @@ onMounted(() => {
             <h2 class="font-semibold group-hover:opacity-85 duration-300">{{ i.name }}</h2>
             <div class="text-xs text-cyan-300 mt-1 group-hover:opacity-90 duration-300">
               <Icon name="lucide:calendar" /> {{ formatDate(i.date) }}
+            </div>
+            <div v-if="i.tags?.length" class="flex flex-wrap justify-center gap-1.5 mt-2">
+              <button v-for="tag in i.tags" :key="tag" type="button"
+                @click.prevent.stop="selectTag(tag)" :class="[
+                  'px-2 py-0.5 rounded-full text-[11px] font-medium border transition cursor-pointer',
+                  activeTag === tag
+                    ? 'bg-cyan-950/70 text-cyan-300 border-cyan-700/60'
+                    : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:border-cyan-500/50 hover:text-cyan-300'
+                ]">
+                #{{ tag }}
+              </button>
             </div>
           </div>
         </div>

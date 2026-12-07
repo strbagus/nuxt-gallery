@@ -1,4 +1,8 @@
 <script setup lang="ts">
+useSeoMeta({
+  robots: 'noindex, nofollow'
+})
+
 const { title, layoutTitle } = usePageMeta()
 
 const route = useRoute()

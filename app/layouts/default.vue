@@ -3,7 +3,7 @@
     <div class="flex-1 flex items-center max-w-7xl mx-auto">
       <NuxtLink to="/">
         <!-- <Icon name="lucide:camera" class="text-purple-500" size="64" /> -->
-        <h1 class="text-xl text-red font-semibold italic">Lens of <span class="text-cyan-300">Moments</span></h1>
+        <span class="text-xl text-red font-semibold italic">Lens of <span class="text-cyan-300">Moments</span></span>
       </NuxtLink>
       <!-- <div class="px-2">
         <h1 class="text-xl text-red font-semibold italic">Lens of <span class="text-pink-400">Moments</span></h1>

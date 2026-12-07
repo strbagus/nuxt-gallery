@@ -9,26 +9,162 @@ interface FetchError {
 }
 
 const s3Url = (import.meta.env.VITE_S3_URL || 'https://s3.strbagus.com/gallery').replace(/\/$/, '')
-const items: any = ref([])
-const isLoad = ref(false)
-const page = ref(1)
-const hasMore = ref(true)
-const fetchError = ref<FetchError | null>(null)
-const tokenInput = ref('')
-
 const route = useRoute()
 const router = useRouter()
+const requestUrl = useRequestURL()
+
+const slug = computed(() => String(route.params.path || ''))
+const tokenInput = ref((route.query.token as string) || '')
+
+const currentToken = computed(() => {
+  return (route.query.token as string) || tokenInput.value || ''
+})
+
+const mapFetchError = (e: any): FetchError => {
+  const status = e?.response?.status
+  if (status === 403) {
+    return {
+      statusCode: 403,
+      message: 'This archive is private. A valid access token is required.'
+    }
+  }
+  if (status === 404) {
+    return {
+      statusCode: 404,
+      message: 'Gallery not found.'
+    }
+  }
+  return {
+    statusCode: status || 500,
+    message: e?.response?.data?.message || 'Failed to load photos. Please try again.'
+  }
+}
+
+const { data: initialData } = await useAsyncData(
+  () => `gallery-${slug.value}-${currentToken.value ? 'tok' : 'pub'}`,
+  async () => {
+    const limit = 25
+    const params: Record<string, any> = { limit, page: 1 }
+    if (currentToken.value) {
+      params.token = currentToken.value
+    }
+
+    let eventData: any = {}
+    let photosData: any[] = []
+    let errorData: FetchError | null = null
+    let more = true
+    let nextPage = 1
+
+    const [eventRes, photosRes] = await Promise.allSettled([
+      PhotoService.get(`events/${slug.value}`, { params: currentToken.value ? { token: currentToken.value } : {} }),
+      PhotoService.get(`photos/${slug.value}`, { params })
+    ])
+
+    if (eventRes.status === 'fulfilled') {
+      eventData = eventRes.value.data?.data || {}
+    }
+
+    if (photosRes.status === 'fulfilled') {
+      photosData = photosRes.value.data?.data || []
+      more = photosData.length >= limit
+      nextPage = 2
+    } else {
+      more = false
+      errorData = mapFetchError(photosRes.reason)
+    }
+
+    return {
+      event: eventData,
+      photos: photosData,
+      hasMore: more,
+      nextPage,
+      error: errorData
+    }
+  }
+)
+
+const items = ref<any[]>(initialData.value?.photos || [])
+const isLoad = ref(false)
+const page = ref(initialData.value?.nextPage || 1)
+const hasMore = ref(initialData.value?.hasMore ?? true)
+const fetchError = ref<FetchError | null>(initialData.value?.error || null)
+const event = ref<any>(initialData.value?.event || {})
+
 const sentinel = ref<HTMLElement | null>(null)
 const selectedImage = ref<string | null>(null)
 const isZoomed = ref(false)
 const isImgLoaded = ref(false)
 const isDownloading = ref(false)
-const event: any = ref({})
 
 let observer: IntersectionObserver | null = null
 
-const currentToken = computed(() => {
-  return (route.query.token as string) || tokenInput.value || ''
+const canonicalUrl = computed(() => `${requestUrl.origin}/${slug.value}`)
+const isPrivateOrError = computed(() => {
+  return event.value?.is_private == 1 || Boolean(currentToken.value) || Boolean(fetchError.value)
+})
+
+const seoTitle = computed(() => {
+  if (fetchError.value?.statusCode === 404) return 'Archive Not Found'
+  if (fetchError.value?.statusCode === 403) return 'Private Archive'
+  return event.value?.name || slug.value
+})
+
+const seoDescription = computed(() => {
+  if (fetchError.value?.statusCode === 403) {
+    return 'This photo archive is private and requires an access token.'
+  }
+  if (event.value?.description) {
+    return event.value.description
+  }
+  const parts = [`Photo archive for ${event.value?.name || slug.value}`]
+  if (event.value?.location) parts.push(`in ${event.value.location}`)
+  if (event.value?.total_photos) parts.push(`(${event.value.total_photos} photos)`)
+  return `${parts.join(' ')}.`
+})
+
+const seoOgImage = computed(() => {
+  if (!isPrivateOrError.value && event.value?.thumbnail) {
+    return `${s3Url}/previews/${event.value.slug || slug.value}/md_${event.value.thumbnail}`
+  }
+  return `${requestUrl.origin}/og-image.webp`
+})
+
+useSeoMeta({
+  title: seoTitle,
+  ogTitle: () => `${seoTitle.value} | Lens of Moments`,
+  description: seoDescription,
+  ogDescription: seoDescription,
+  ogUrl: canonicalUrl,
+  ogImage: seoOgImage,
+  twitterImage: seoOgImage,
+  robots: () => (isPrivateOrError.value ? 'noindex, nofollow' : 'index, follow')
+})
+
+useHead({
+  link: [{ rel: 'canonical', href: canonicalUrl }],
+  script: computed(() => {
+    if (isPrivateOrError.value || !event.value?.name) return []
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: event.value.name,
+      description: seoDescription.value,
+      url: canonicalUrl.value,
+      image: seoOgImage.value,
+      ...(event.value.date ? { datePublished: event.value.date } : {}),
+      mainEntity: {
+        '@type': 'ImageGallery',
+        name: event.value.name,
+        ...(event.value.total_photos ? { numberOfItems: event.value.total_photos } : {})
+      }
+    }
+    return [
+      {
+        type: 'application/ld+json',
+        innerHTML: JSON.stringify(jsonLd)
+      }
+    ]
+  })
 })
 
 const toggleZoom = () => {
@@ -167,13 +303,6 @@ watch(sentinel, (el) => {
 })
 
 onMounted(() => {
-  if (route.query.token) {
-    tokenInput.value = route.query.token as string
-  }
-
-  getEvent(route.params.path)
-  getData(route.params.path)
-
   observer = new IntersectionObserver((entries) => {
     if (entries[0]?.isIntersecting && !isLoad.value && hasMore.value && !fetchError.value) {
       getData(route.params.path)
@@ -231,6 +360,12 @@ onUnmounted(() => {
           <p v-if="event.description" class="text-slate-400 text-base max-w-2xl leading-relaxed">
             {{ event.description }}
           </p>
+          <div v-if="event.tags?.length" class="flex flex-wrap items-center gap-2 pt-1">
+            <NuxtLink v-for="tag in event.tags" :key="tag" :to="{ path: '/', query: { tag } }"
+              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700/60 hover:border-cyan-500/50 hover:text-cyan-300 transition">
+              #{{ tag }}
+            </NuxtLink>
+          </div>
         </div>
       </div>
 
@@ -334,7 +469,8 @@ onUnmounted(() => {
         @click="selectedImage = i"
         :style="{ backgroundImage: `url('${s3Url}/previews/${route.params.path}/sm_${i}')` }">
         <img loading="lazy" :src="`${s3Url}/previews/${route.params.path}/md_${i}`"
-          class="w-full h-full object-cover transition duration-500 hover:scale-105" :alt="'Image of ' + i">
+          class="w-full h-full object-cover transition duration-500 hover:scale-105"
+          :alt="`${event.name || route.params.path} - Photo ${idx + 1}`">
 
         <div class="absolute bottom-0 w-full">
           <div class="w-full bg-black/70 text-end">
