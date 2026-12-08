@@ -40,6 +40,9 @@ interface QueuedPhoto {
   id: string
   filename: string
   preview: string
+  file?: File
+  previewUrl?: string
+  progress?: number
   status: 'pending' | 'uploading' | 'done' | 'error'
   error?: string
 }
@@ -184,10 +187,15 @@ const queueFiles = (files: FileList | File[]) => {
   for (const file of arr) {
     const baseName = file.name.trim()
     if (!baseName) continue
+    const dotIdx = baseName.lastIndexOf('.')
+    const webpPreview = dotIdx > 0 ? `${baseName.slice(0, dotIdx)}.webp` : `${baseName}.webp`
     queuedPhotos.value.push({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       filename: baseName,
-      preview: baseName,
+      preview: webpPreview,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      progress: 0,
       status: 'pending'
     })
   }
@@ -225,9 +233,30 @@ const addManualPhoto = () => {
   manualPreview.value = ''
 }
 
+const revokePreviewUrl = (item: QueuedPhoto) => {
+  if (item.previewUrl) {
+    URL.revokeObjectURL(item.previewUrl)
+  }
+}
+
 const removeQueuedPhoto = (id: string) => {
+  const target = queuedPhotos.value.find((item) => item.id === id)
+  if (target) revokePreviewUrl(target)
   queuedPhotos.value = queuedPhotos.value.filter((item) => item.id !== id)
 }
+
+const clearQueue = () => {
+  for (const item of queuedPhotos.value) {
+    revokePreviewUrl(item)
+  }
+  queuedPhotos.value = []
+}
+
+onUnmounted(() => {
+  for (const item of queuedPhotos.value) {
+    revokePreviewUrl(item)
+  }
+})
 
 const submitQueuedPhotos = async () => {
   const pending = queuedPhotos.value.filter((item) => item.status === 'pending' || item.status === 'error')
@@ -243,25 +272,43 @@ const submitQueuedPhotos = async () => {
       continue
     }
     item.status = 'uploading'
+    item.progress = 0
     item.error = undefined
     try {
-      await PhotoService.post('photos', {
-        event_slug: slug.value,
-        filename: item.filename.trim(),
-        preview: item.preview.trim()
-      })
+      if (item.file) {
+        const formData = new FormData()
+        formData.append('event_slug', slug.value)
+        formData.append('file', item.file)
+        await PhotoService.post('photos/upload', formData, {
+          timeout: 120000,
+          headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: (evt) => {
+            if (evt.total) {
+              item.progress = Math.round((evt.loaded * 100) / evt.total)
+            }
+          }
+        })
+      } else {
+        await PhotoService.post('photos', {
+          event_slug: slug.value,
+          filename: item.filename.trim(),
+          preview: item.preview.trim()
+        })
+      }
+      item.progress = 100
       item.status = 'done'
+      revokePreviewUrl(item)
       successCount++
     } catch (err: any) {
       item.status = 'error'
-      item.error = err?.response?.data?.message || 'Failed to register photo'
+      item.error = err?.response?.data?.message || 'Failed to upload photo'
     }
   }
 
   isSubmittingPhotos.value = false
 
   if (successCount > 0) {
-    toast.success(`Registered ${successCount} photo(s)`)
+    toast.success(`Uploaded ${successCount} photo(s)`)
     queuedPhotos.value = queuedPhotos.value.filter((item) => item.status !== 'done')
     await Promise.all([loadEvent(), loadPhotos(1)])
   }
@@ -397,10 +444,10 @@ onMounted(async () => {
         <div class="card-body space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="card-title text-lg">Add Photos</h2>
+              <h2 class="card-title text-lg">Upload Photos</h2>
               <p class="text-xs opacity-70">
-                Drop image files to prefill keys or enter S3 object filenames. Registers entries via
-                <code>POST /photos</code>.
+                Drop image files to upload originals to S3 and generate <code>lg_</code> (1600px),
+                <code>md_</code> (400px), and <code>sm_</code> (20px) WebP previews, or queue existing S3 keys manually.
               </p>
             </div>
           </div>
@@ -412,7 +459,7 @@ onMounted(async () => {
             <input ref="fileInputRef" type="file" multiple accept="image/*" class="hidden" @change="handleFileSelect">
             <Icon name="lucide:upload-cloud" size="32" class="mx-auto mb-2 opacity-60" />
             <p class="font-medium text-sm">Drag & drop image files here, or click to browse</p>
-            <p class="text-xs opacity-60 mt-1">Selected filenames are queued for registration</p>
+            <p class="text-xs opacity-60 mt-1">Uploaded files are processed and synced to S3 automatically</p>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -431,6 +478,7 @@ onMounted(async () => {
               <table class="table table-sm">
                 <thead>
                   <tr>
+                    <th>Preview</th>
                     <th>Filename</th>
                     <th>Preview Key</th>
                     <th>Status</th>
@@ -439,18 +487,26 @@ onMounted(async () => {
                 </thead>
                 <tbody>
                   <tr v-for="item in queuedPhotos" :key="item.id">
+                    <td class="w-14">
+                      <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.filename"
+                        class="w-10 h-10 object-cover rounded border border-base-300" />
+                      <span v-else class="badge badge-ghost badge-xs">Manual</span>
+                    </td>
                     <td>
                       <input v-model="item.filename" type="text" class="input input-bordered input-xs w-full"
-                        :disabled="item.status === 'uploading'">
+                        :disabled="Boolean(item.file) || item.status === 'uploading'">
                     </td>
                     <td>
                       <input v-model="item.preview" type="text" class="input input-bordered input-xs w-full"
-                        :disabled="item.status === 'uploading'">
+                        :disabled="Boolean(item.file) || item.status === 'uploading'">
                     </td>
                     <td>
                       <span v-if="item.status === 'pending'" class="badge badge-ghost badge-xs">Pending</span>
-                      <span v-else-if="item.status === 'uploading'" class="badge badge-info badge-xs">Saving...</span>
-                      <span v-else-if="item.status === 'done'" class="badge badge-success badge-xs">Saved</span>
+                      <div v-else-if="item.status === 'uploading'" class="flex items-center gap-2 min-w-24">
+                        <progress class="progress progress-info w-16" :value="item.progress ?? 0" max="100" />
+                        <span class="text-[11px] font-mono">{{ item.progress ?? 0 }}%</span>
+                      </div>
+                      <span v-else-if="item.status === 'done'" class="badge badge-success badge-xs">Uploaded</span>
                       <span v-else class="badge badge-error badge-xs" :title="item.error">Error</span>
                     </td>
                     <td class="text-right">
@@ -466,7 +522,7 @@ onMounted(async () => {
 
             <div class="flex justify-end gap-2">
               <button type="button" class="btn btn-ghost btn-sm" :disabled="isSubmittingPhotos"
-                @click="queuedPhotos = []">
+                @click="clearQueue">
                 Clear Queue
               </button>
               <button type="button" class="btn btn-primary btn-sm" :disabled="isSubmittingPhotos"
