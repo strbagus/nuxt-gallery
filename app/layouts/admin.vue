@@ -132,7 +132,7 @@ const logout = async () => {
       <div class="flex h-dvh flex-col items-start bg-base-200 is-drawer-close:w-0 is-drawer-open:w-64">
         <div class="mx-auto py-4">
           <NuxtLink to="/admin" class="flex justify-center items-center">
-            <img src="/favicon.ico">
+            <img src="/favicon/favicon-96x96.png" alt="Lens of Moments" class="w-6 h-6">
             <span class="font-semibold text-xl px-3">Lens of Moments</span>
           </NuxtLink>
         </div>

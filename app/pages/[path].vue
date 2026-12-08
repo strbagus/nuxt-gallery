@@ -582,7 +582,9 @@ onUnmounted(() => {
             @click.stop="prevImage"
             class="fixed left-3 sm:left-5 top-1/2 -translate-y-1/2 z-10 p-2.5 sm:p-3 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm transition cursor-pointer"
           >
-            <Icon name="lucide:chevron-left" class="w-6 h-6" />
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" />
+            </svg>
           </button>
 
           <img :src="`${s3Url}/previews/${route.params.path}/lg_${selectedImage}`"
@@ -602,7 +604,9 @@ onUnmounted(() => {
             @click.stop="nextImage"
             class="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-10 p-2.5 sm:p-3 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15 backdrop-blur-sm transition cursor-pointer disabled:opacity-40"
           >
-            <Icon name="lucide:chevron-right" class="w-6 h-6" />
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" />
+            </svg>
           </button>
         </div>
 
