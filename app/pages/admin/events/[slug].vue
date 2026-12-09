@@ -87,6 +87,7 @@ const setThumbnail = async (photo: string | PhotoItem) => {
   }
 }
 const isLoadingPhotos = ref(false)
+const deletingPhoto = ref<string | null>(null)
 const photoPage = ref(1)
 const photoLimit = 24
 const photoTotal = ref(0)
@@ -317,6 +318,35 @@ const submitQueuedPhotos = async () => {
     toast.success(`Uploaded ${successCount} photo(s)`)
     queuedPhotos.value = queuedPhotos.value.filter((item) => item.status !== 'done')
     await Promise.all([loadEvent(), loadPhotos(1)])
+  }
+}
+
+const deletePhoto = async (photo: PhotoItem) => {
+  const preview = getPhotoPreview(photo)
+  if (!preview || deletingPhoto.value) return
+
+  const confirmed = await ask({
+    title: 'Delete Photo',
+    message: `Are you sure you want to permanently delete "${getPhotoLabel(photo)}"? This will remove the file from storage as well.`,
+    confirmText: 'Delete',
+    cancelText: 'Cancel',
+    type: 'error'
+  })
+  if (!confirmed) return
+
+  deletingPhoto.value = preview
+  try {
+    await PhotoService.delete(`photos/${slug.value}/${encodeURIComponent(preview)}`)
+    if (event.value && event.value.thumbnail === preview) {
+      event.value.thumbnail = null
+    }
+    toast.success('Photo deleted')
+    const targetPage = photos.value.length <= 1 && photoPage.value > 1 ? photoPage.value - 1 : photoPage.value
+    await loadPhotos(targetPage)
+  } catch (err: any) {
+    toast.error(err?.response?.data?.message || 'Failed to delete photo')
+  } finally {
+    deletingPhoto.value = null
   }
 }
 
@@ -575,13 +605,24 @@ onMounted(async () => {
                 <p v-if="getPhotoCreatedAt(photo)" class="opacity-60 text-[11px]">
                   {{ formatDate(getPhotoCreatedAt(photo)!) }}
                 </p>
-                <button v-if="!isThumbnail(photo)" type="button"
-                  class="btn btn-xs btn-outline w-full"
-                  :disabled="settingThumbnail === getPhotoPreview(photo)"
-                  @click="setThumbnail(photo)">
-                  <span v-if="settingThumbnail === getPhotoPreview(photo)" class="loading loading-spinner loading-xs" />
-                  <span v-else>Set Thumbnail</span>
-                </button>
+                <div class="flex items-center gap-1.5 pt-0.5">
+                  <button v-if="!isThumbnail(photo)" type="button"
+                    class="btn btn-xs btn-outline flex-1"
+                    :disabled="settingThumbnail === getPhotoPreview(photo) || deletingPhoto === getPhotoPreview(photo)"
+                    @click="setThumbnail(photo)">
+                    <span v-if="settingThumbnail === getPhotoPreview(photo)" class="loading loading-spinner loading-xs" />
+                    <span v-else>Set Thumbnail</span>
+                  </button>
+                  <button type="button"
+                    class="btn btn-xs btn-ghost text-error"
+                    :class="{ 'w-full': isThumbnail(photo) }"
+                    :disabled="deletingPhoto === getPhotoPreview(photo)"
+                    title="Delete photo"
+                    @click="deletePhoto(photo)">
+                    <span v-if="deletingPhoto === getPhotoPreview(photo)" class="loading loading-spinner loading-xs" />
+                    <Icon v-else name="lucide:trash-2" size="13" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
