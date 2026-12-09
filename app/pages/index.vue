@@ -24,7 +24,7 @@ const route = useRoute()
 const router = useRouter()
 
 const filters = ['public', 'all']
-const activeFilter = ref('public')
+const activeFilter = ref((route.query.cat as string) === 'all' ? 'all' : 'public')
 const activeTag = ref((route.query.tag as string)?.trim() || '')
 const page = ref(1)
 
@@ -75,6 +75,16 @@ const pageNumbers = computed(() => {
   return numbers
 })
 
+const selectFilter = (filter: string) => {
+  activeFilter.value = filter
+  router.replace({
+    query: {
+      ...route.query,
+      cat: filter
+    }
+  })
+}
+
 const selectTag = (tag: string) => {
   const next = activeTag.value === tag ? '' : tag
   activeTag.value = next
@@ -96,6 +106,13 @@ watch([activeFilter, activeTag], () => {
     page.value = 1
   }
 })
+
+watch(
+  () => route.query.cat,
+  (newCat) => {
+    activeFilter.value = newCat === 'all' ? 'all' : 'public'
+  }
+)
 
 watch(
   () => route.query.tag,
@@ -124,7 +141,7 @@ watch(
 
     <div class="flex flex-wrap items-center justify-between gap-4 pt-6 border-t border-slate-850">
       <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
-        <button v-for="f in filters" :key="f" @click="activeFilter = f" :class="[
+        <button v-for="f in filters" :key="f" @click="selectFilter(f)" :class="[
           'px-3 py-1.5 rounded-md transition capitalize',
           activeFilter === f
             ? 'bg-slate-800 text-cyan-400 border border-slate-700/50'
@@ -152,7 +169,7 @@ watch(
       </div>
     </div>
     <div v-else v-for="i in items" class="w-full sm:w-1/2 md:w-1/3 p-1 sm:p-3 md:p-5">
-      <NuxtLink :to="i.is_private ? '#' : i.slug" :class="i.is_private && 'cursor-not-allowed'">
+      <NuxtLink :to="i.slug">
         <div class=" group">
           <figure class="relative aspect-4/3 overflow-hidden bg-gray-700 rounded-lg">
             <img loading="lazy" :src="`${s3Url}/previews/${i.slug}/md_${i.thumbnail}`"
@@ -167,22 +184,22 @@ watch(
                 <Icon name="lucide:lock-keyhole" /> Private
               </span>
             </div>
+            <div v-if="i.tags?.length" class="absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5 z-10">
+              <button v-for="tag in i.tags" :key="tag" type="button"
+                @click.prevent.stop="selectTag(tag)" :class="[
+                  'px-2 py-0.5 rounded-full text-[11px] font-medium backdrop-blur-sm border transition cursor-pointer',
+                  activeTag === tag
+                    ? 'bg-cyan-950/85 text-cyan-300 border-cyan-500/60'
+                    : 'bg-black/60 text-white/90 border-white/15 hover:border-cyan-400/60 hover:text-cyan-300'
+                ]">
+                #{{ tag }}
+              </button>
+            </div>
           </figure>
           <div class="px-5 pt-1 pb-3 text-center">
             <h2 class="font-semibold group-hover:opacity-85 duration-300">{{ i.name }}</h2>
             <div class="text-xs text-cyan-300 mt-1 group-hover:opacity-90 duration-300">
               <Icon name="lucide:calendar" /> {{ formatDate(i.date) }}
-            </div>
-            <div v-if="i.tags?.length" class="flex flex-wrap justify-center gap-1.5 mt-2">
-              <button v-for="tag in i.tags" :key="tag" type="button"
-                @click.prevent.stop="selectTag(tag)" :class="[
-                  'px-2 py-0.5 rounded-full text-[11px] font-medium border transition cursor-pointer',
-                  activeTag === tag
-                    ? 'bg-cyan-950/70 text-cyan-300 border-cyan-700/60'
-                    : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:border-cyan-500/50 hover:text-cyan-300'
-                ]">
-                #{{ tag }}
-              </button>
             </div>
           </div>
         </div>
