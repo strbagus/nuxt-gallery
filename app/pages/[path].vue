@@ -25,7 +25,9 @@ const mapFetchError = (e: any): FetchError => {
   if (status === 403) {
     return {
       statusCode: 403,
-      message: 'This archive is private. A valid access token is required.'
+      message: currentToken.value
+        ? 'Invalid access token. Please try again.'
+        : 'This archive is private. A valid access token is required.'
     }
   }
   if (status === 404) {
@@ -269,10 +271,7 @@ const getData = async (slug: any) => {
     const status = e?.response?.status
     if (status === 403) {
       hasMore.value = false
-      fetchError.value = {
-        statusCode: 403,
-        message: 'This archive is private. A valid access token is required.'
-      }
+      fetchError.value = mapFetchError(e)
     } else if (status === 404) {
       hasMore.value = false
       fetchError.value = {
@@ -309,9 +308,17 @@ const retry = () => {
   getData(route.params.path)
 }
 
+const goBack = () => {
+  if (import.meta.client && window.history.length > 1 && window.history.state?.back) {
+    router.back()
+  } else {
+    router.push('/')
+  }
+}
+
 const submitToken = () => {
   if (!tokenInput.value.trim()) return
-  router.push({
+  router.replace({
     query: {
       ...route.query,
       token: tokenInput.value.trim()
@@ -363,14 +370,14 @@ onUnmounted(() => {
 </script>
 <template>
   <div class="max-w-450 mx-auto px-6 pt-12 pb-8">
-    <NuxtLink to="/"
-      class="inline-flex items-center gap-2 text-xs font-mono text-slate-500 hover:text-cyan-400 transition mb-6 group">
+    <button type="button" @click="goBack"
+      class="inline-flex items-center gap-2 text-xs font-mono text-slate-500 hover:text-cyan-400 transition mb-6 group cursor-pointer">
       <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transform group-hover:-translate-x-1 transition-transform"
         fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
       </svg>
       BACK TO CATALOG
-    </NuxtLink>
+    </button>
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-8 items-end border-b border-slate-800 pb-8">
 
@@ -477,9 +484,9 @@ onUnmounted(() => {
           The requested archive could not be found.
         </p>
       </div>
-      <NuxtLink to="/" class="btn btn-sm btn-outline border-slate-700 text-slate-300 hover:bg-slate-800">
+      <button type="button" @click="goBack" class="btn btn-sm btn-outline border-slate-700 text-slate-300 hover:bg-slate-800">
         Back to Catalog
-      </NuxtLink>
+      </button>
     </div>
 
     <!-- Other Errors -->
