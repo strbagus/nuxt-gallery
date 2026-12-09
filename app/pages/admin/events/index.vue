@@ -70,11 +70,7 @@ const handleClear = () => {
 }
 
 const getPublicPath = (item: any) => {
-  let path = `/${item.slug}`
-  if (item.is_private && item.salt) {
-    path += `?token=${encodeURIComponent(item.salt)}`
-  }
-  return path
+  return `/${item.slug}`
 }
 
 const deleteEvent = async (item: any) => {
@@ -97,9 +93,8 @@ const deleteEvent = async (item: any) => {
   }
 }
 
-const copyToClipboard = async (isPrivate: boolean | number, slug: string, salt: string) => {
-  let text = `${origin}/${slug}`
-  if (isPrivate) text += `?token=${salt}`
+const copyToClipboard = async (slug: string) => {
+  const text = `${origin}/${slug}`
   try {
     await navigator.clipboard.writeText(text)
     toast.success('Link copied to clipboard')
@@ -363,7 +358,7 @@ onMounted(() => {
             <button type="button" class="btn btn-ghost btn-xs text-primary"
               @click="openEditModal(item)">Edit</button>
             <button type="button" class="btn btn-ghost btn-xs text-info"
-              @click="copyToClipboard(item.is_private, item.slug, item.salt)">Copy Link</button>
+              @click="copyToClipboard(item.slug)">Copy Link</button>
             <button type="button" class="btn btn-ghost btn-xs text-error"
               @click="deleteEvent(item)">Delete</button>
           </div>

@@ -53,9 +53,6 @@ const totalPhotos = computed(() =>
 const recentEvents = computed(() => events.value.slice(0, 6))
 
 const getPublicUrl = (event: AdminEvent) => {
-  if (event.is_private && event.salt) {
-    return `/${event.slug}?token=${event.salt}`
-  }
   return `/${event.slug}`
 }
 

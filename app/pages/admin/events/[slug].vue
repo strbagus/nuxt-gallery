@@ -33,7 +33,7 @@ interface AccessTokenItem {
   token: string
   event_id: number
   created_at: string
-  expires_at: string
+  expires_at: string | null
 }
 
 interface QueuedPhoto {
@@ -93,7 +93,16 @@ const photoTotal = ref(0)
 
 const tokens = ref<AccessTokenItem[]>([])
 const isLoadingTokens = ref(false)
-const durationDays = ref(7)
+type TokenDuration = 'no_expiry' | '1d' | '3d' | '7d' | '30d' | '3m'
+const tokenDurationOptions: { value: TokenDuration; label: string }[] = [
+  { value: 'no_expiry', label: 'No Expiry' },
+  { value: '1d', label: '1 Day' },
+  { value: '3d', label: '3 Days' },
+  { value: '7d', label: '7 Days' },
+  { value: '30d', label: '30 Days' },
+  { value: '3m', label: '3 Months' }
+]
+const selectedDuration = ref<TokenDuration>('7d')
 const isGeneratingToken = ref(false)
 
 const isDragging = ref(false)
@@ -106,8 +115,8 @@ const manualPreview = ref('')
 const publicUrl = computed(() => {
   if (!event.value) return `/${slug.value}`
   let path = `/${event.value.slug}`
-  if (event.value.is_private && event.value.salt) {
-    path += `?token=${encodeURIComponent(event.value.salt)}`
+  if (event.value.is_private && tokens.value.length > 0 && tokens.value[0]?.token) {
+    path += `?token=${encodeURIComponent(tokens.value[0].token)}`
   }
   return path
 })
@@ -156,10 +165,7 @@ const loadPhotos = async (page = 1) => {
       page,
       limit: photoLimit
     }
-    if (event.value.is_private && event.value.salt) {
-      params.token = event.value.salt
-    }
-    const res = await PhotoService.get(`photos/${slug.value}`, { params })
+    const res = await PhotoService.get(`photos/admin/${slug.value}`, { params })
     photos.value = res.data?.data || []
     photoTotal.value = res.data?.metadata?.total ?? photos.value.length
   } catch (err: any) {
@@ -315,15 +321,10 @@ const submitQueuedPhotos = async () => {
 }
 
 const generateToken = async () => {
-  const days = Number(durationDays.value)
-  if (!Number.isInteger(days) || days < 1) {
-    toast.error('Duration must be at least 1 day')
-    return
-  }
   isGeneratingToken.value = true
   try {
     await PhotoService.post(`events/${slug.value}/tokens`, {
-      duration_days: days
+      duration: selectedDuration.value
     })
     toast.success('Access token generated')
     await loadTokens()
@@ -611,10 +612,11 @@ onMounted(async () => {
             </div>
 
             <form class="flex items-center gap-2" @submit.prevent="generateToken">
-              <label class="input input-bordered input-sm flex items-center gap-2 w-40">
-                <span class="text-xs opacity-60">Days:</span>
-                <input v-model.number="durationDays" type="number" min="1" class="grow w-full">
-              </label>
+              <select v-model="selectedDuration" class="select select-bordered select-sm w-36">
+                <option v-for="opt in tokenDurationOptions" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </option>
+              </select>
               <button type="submit" class="btn btn-primary btn-sm" :disabled="isGeneratingToken">
                 <span v-if="isGeneratingToken" class="loading loading-spinner loading-xs" />
                 Generate Token
@@ -646,7 +648,10 @@ onMounted(async () => {
                     <code class="text-xs">{{ t.token.slice(0, 16) }}...</code>
                   </td>
                   <td class="text-xs">{{ formatDate(t.created_at) }}</td>
-                  <td class="text-xs">{{ formatDate(t.expires_at) }}</td>
+                  <td class="text-xs">
+                    <span v-if="!t.expires_at" class="badge badge-ghost badge-xs">No expiry</span>
+                    <span v-else>{{ formatDate(t.expires_at) }}</span>
+                  </td>
                   <td class="text-right">
                     <div class="flex justify-end gap-1">
                       <button type="button" class="btn btn-ghost btn-xs text-info" @click="copyTokenUrl(t.token)">
