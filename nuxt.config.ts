@@ -10,6 +10,12 @@ export default defineNuxtConfig({
     '@nuxt/icon',
     '@nuxt/eslint',
   ],
+  icon: {
+    provider: 'iconify',
+    clientBundle: {
+      scan: true,
+    },
+  },
   vite: {
     plugins: [
       tailwindcss(),
@@ -18,7 +24,8 @@ export default defineNuxtConfig({
   css: ['~/assets/style.css'],
   devtools: { enabled: true },
   routeRules: {
-    '/': { ssr: true },
+    '/**': { ssr: true },
+    '/blog/**': { isr: 3600 },
     '/admin/**': { ssr: false }
   }
 })
